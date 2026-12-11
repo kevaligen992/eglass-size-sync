@@ -24,6 +24,10 @@ PYTHONPATH=src python3 -m eglass_size_sync bench --rolls 600 --slice-size 32
 # 运行异常场景与故障回放校验
 PYTHONPATH=src python3 -m eglass_size_sync fault-replay
 
+# 运行卷级喷雾故障事件回放（卷级撤回不误伤同机头合格卷、疑似坏卷对账单隔离、
+# 旧批次核验回查、原批号补报、补报/撤回并发同版一致性与 2× 重算预算）
+PYTHONPATH=src python3 -m eglass_size_sync incident-replay
+
 # 启动本机 HTTP API 服务
 PYTHONPATH=src python3 -m eglass_size_sync serve --host 127.0.0.1 --port 8080 --db ./eglass_local.sqlite3
 ```
@@ -48,10 +52,21 @@ PYTHONPATH=src python3 -m eglass_size_sync serve --host 127.0.0.1 --port 8080 --
 | --- | --- |
 | `GET /healthz` | 返回服务存活状态、SQLite 日志模式与已加载施胶规则版本 |
 | `GET /routes` | 列出全部注册路由清单 |
-| `POST /fibermat/batches/align` | 提交短切毡采样批次，执行掩码、缩放、过滤、定点归约与检查点落盘 |
-| `GET /fibermat/checkpoints` | 查询全部检查点摘要，或通过 `?checkpoint_id=<id>` 获取分片台账详情 |
-| `POST /fibermat/shards/retract` | 撤回迟到或异常短切机头分片，基于活跃台账重算检查点快照 |
+| `POST /fibermat/batches/align` | 提交短切毡采样批次，执行掩码、缩放、过滤、定点归约与检查点落盘；支持 `supplement:true` 原批号补报 |
+| `POST /fibermat/batches/supplement` | 以原始批号补报迟到/漏报卷，追加卷级台账并推进同版检查点 |
+| `POST /fibermat/batches/recompute` | 按当时有效卷重算批次/检查点，返回位级等价性与耗时/峰值内存报告 |
+| `GET /fibermat/checkpoints` | 查询全部检查点摘要，或通过 `?checkpoint_id=<id>` 获取台账、卷台账、同版对账单与最近核验详情 |
+| `POST /fibermat/shards/retract` | 撤回迟到或异常短切机头分片（可按 `batch_id` 限定单行），基于活跃台账重算检查点快照 |
+| `POST /fibermat/rolls/retract` | **按卷撤回故障样本**：仅剔除目标卷并重建该批次分片台账，同一机头后续合格卷保持计入 |
+| `POST /fibermat/rolls/disposition` | 卷处置状态机：`suspected`（疑似坏卷，仍报数但排除出对账单）/`cleared`（复核合格回到对账单）/`active`/`retracted` |
+| `POST /fibermat/rolls/mark-suspect` / `POST /fibermat/rolls/clear` | 疑似隔离与复核解除便捷路由 |
+| `GET /fibermat/verifications` | 按 `batch_id`/`checkpoint_id`/`verification_id` 回查各次残差核验与重算结果 |
+| `GET /fibermat/statements` | 查询检查点各修订版对账单（卷级口径，排除疑似/撤回卷），与检查点修订号同事务同版 |
 | `POST /fibermat/rules` | 注册或按乐观锁修订号更新施胶工艺规则版本 |
+
+### 卷级故障处置与版本一致性
+
+首卷喷雾故障只应撤回该卷样本：卷是撤回与疑似隔离的最小粒度（`roll_ledger`），机头分片台账（`shard_ledger`）在卷撤回时由该批次剩余卷的持久化采样经同一确定性链路重建，因此同一机头后来的合格卷不会被连带剔除。故障范围未核清的卷标记为 `suspected`：台账/检查点仍按时报数，而 `reconciliation_statements` 对账单口径只含 `active`/`cleared` 卷。补报与撤回的每次提交都在单个 `BEGIN IMMEDIATE` 事务内同时写入检查点修订与同修订号对账单（单连接 + 可重入锁串行化），一致性详情接口一次取回配对版本。批次重算复用撤回的同一分片整数合并核心并可对持久化采样做全链对拍，同等批量耗时与峰值内存不超过原撤回路径的 2 倍（`incident-replay` 内置该预算校验）。
 
 更多契约与设计说明请查阅 [docs/SPEC.md](docs/SPEC.md) 与 [docs/DESIGN.md](docs/DESIGN.md)。
 

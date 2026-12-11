@@ -67,6 +67,16 @@ roving_store    adhesion_audit (验证/对账/基准)
 - `checkpoints` 与 `sizing_rules` 通过 `revision` 递增实现乐观并发控制。
 - `shard_ledger` 持久保存每个短切机头分片的定点充分统计量；执行迟到分片撤回时将目标分片标为 `retracted` 并按确定性顺序重合并全部活跃分片，重建严格一致的检查点快照。
 
+### 3.7 卷级故障处置、同版对账单与补报并发（solo-2611 事件加固）
+
+首卷喷雾故障暴露了“分片即机头”粒度的误伤：`shard_id = SH-<机头>` 跨批次复用，按分片撤回会把同一机头后续合格卷的台账行一并置为 `retracted`；同时批次核验结果只在响应中返回、不落库，旧批次无法回查。加固后的分层语义为：
+
+1. **卷级台账与原始采样 provenance**：`roll_ledger` 以 `(checkpoint_id, roll_id, batch_id)` 为键保存每卷的定点充分统计量与 `samples_json`，状态机为 `active → suspected → cleared/retracted`。卷是撤回与疑似隔离的最小粒度。
+2. **分片台账仍是检查点合并核心**：`shard_ledger` 继续保存 `(checkpoint_id, shard_id, batch_id)` 聚合统计，检查点快照由既有 `merge_shards` + 闭式求解核心从活跃分片行重建（与原撤回路径完全同构，保证重算耗时/内存同阶）。按卷撤回时，在同一事务内用该批次当前未撤回卷的持久化采样重跑掩码→缩放→过滤→定点归约，整体替换该批次的分片行；因此只剔除目标卷，同机头其他卷的贡献由整数统计的结合律原样保留，且结果与“仅用当时有效卷重跑”位级一致。
+3. **台账与对账单双口径**：检查点/台账口径包含全部未撤回卷（含 `suspected`，保障故障范围未清时后续合格卷按时报数）；`reconciliation_statements` 对账单口径仅含 `active`/`cleared` 卷，并由持久化采样经同一链路重算残差对账。每个检查点修订版在同一事务内恰好落一行对账单，`checkpoint_revision = checkpoints.revision`；`GET /checkpoints?checkpoint_id=` 在同一把锁下配对读取，杜绝跨版撕裂。
+4. **核验历史与重算**：每次对齐/补报写入 `batch_verifications`（含当时 `ResidualReconciliation`）；`recompute_batch` 先合并卷级统计，`raw_verify=True` 时再用 `samples_json` 全链重跑并逐整数比对，报告回填核验记录。
+5. **原批号补报与并发串行化**：同 `batch_id` 同摘要仍是幂等重放；异摘要默认 `409`，显式 `supplement` 则追加 `batch_supplements` 序号、upsert 卷行并把新分片统计精确合并进既有分片行。共享单连接由 `RLock` 包裹，所有写操作在 `BEGIN IMMEDIATE` 事务内完成；补报与撤回并发时各事务基于提交后的全量行重算，不发生丢失更新，台账与对账单永远同时认同一修订版。`incident-replay` 以 12 线程混合操作与 120 卷预算校验该不变量（重算/原撤回耗时比与峰值内存比均 ≤ 2）。
+
 ## 4. 二期演进路线（Phase-2 Roadmap）
 
 当前基线已覆盖完整单产线端到端计算与持久化验证，后续二期能力可按既有接口平滑扩展：
