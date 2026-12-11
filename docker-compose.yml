@@ -1,0 +1,16 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "18550:8080"
+    environment:
+      PYTHONPATH: /app/src
+      EGLASS_DB_PATH: /app/data/eglass_size_sync.sqlite3
+    volumes:
+      - eglass_state:/app/data
+    restart: unless-stopped
+
+volumes:
+  eglass_state:

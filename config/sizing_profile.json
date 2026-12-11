@@ -1,0 +1,34 @@
+{
+  "default_rule_version": "sizing-v2.4",
+  "feature_names": [
+    "silane_solids_pct",
+    "belt_speed_mpm",
+    "atomizer_kpa",
+    "oven_air_c"
+  ],
+  "missing_sentinels": [-999.0, -9999.0, 999999.0],
+  "zero_variance_floor": 1e-12,
+  "extreme_exponent_threshold": 40,
+  "rules": {
+    "sizing-v2.4": {
+      "ridge_lambda": 0.15,
+      "learning_rate": 0.08,
+      "grad_clip_norm": 2.5,
+      "target_binder_wt_pct": 4.25,
+      "feature_means": [6.4, 24.0, 260.0, 188.0],
+      "feature_stds": [0.85, 3.2, 24.0, 9.5],
+      "init_weights": [0.42, -0.18, 0.27, -0.11],
+      "init_bias": 4.22
+    },
+    "sizing-v3.0": {
+      "ridge_lambda": 0.22,
+      "learning_rate": 0.06,
+      "grad_clip_norm": 2.0,
+      "target_binder_wt_pct": 5.1,
+      "feature_means": [7.2, 19.5, 290.0, 196.0],
+      "feature_stds": [0.95, 2.8, 28.0, 10.0],
+      "init_weights": [0.48, -0.21, 0.31, -0.14],
+      "init_bias": 5.04
+    }
+  }
+}

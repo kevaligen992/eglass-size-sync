@@ -1,0 +1,2 @@
+# 本工程仅依赖 Python 3.11 标准库（sqlite3、http.server、tracemalloc、fractions、math 等）
+# 无需通过 pip 或 uv 安装任何第三方运行依赖

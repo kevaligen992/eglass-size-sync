@@ -1,0 +1,21 @@
+{
+  "oven_window_start_s": 0.0,
+  "oven_window_end_s": 7200.0,
+  "physical_bounds": {
+    "silane_solids_pct": [1.0, 18.0],
+    "belt_speed_mpm": [4.0, 55.0],
+    "atomizer_kpa": [60.0, 580.0],
+    "oven_air_c": [110.0, 275.0],
+    "binder_wt_pct": [0.8, 12.5]
+  },
+  "clog_pressure_jump_kpa": 520.0,
+  "thermocouple_drift_c": 265.0,
+  "outlier_z_threshold": 4.2,
+  "downweight_factor": 0.12,
+  "marine_heavy_mat": {
+    "min_basis_gsm": 600.0,
+    "max_belt_speed_mpm": 18.0,
+    "max_binder_wt_pct": 10.8,
+    "min_weight_preserve": 0.92
+  }
+}
